@@ -2,189 +2,160 @@
 
 ![CI](https://github.com/srinath-kothakapu/vehicle-environment-detection/actions/workflows/ci.yml/badge.svg)
 
-This repository contains an Arduino Uno environmental-monitoring prototype for a vehicle cabin. A DHT11 provides temperature and humidity, a digital-output MQ-series gas sensor module provides a gas-warning signal, an IR module provides a nearby-object signal, and an LDR module provides a light/dark signal. The Arduino presents readings and sensor flags on a 16x2 character LCD, drives a local alert LED and low-voltage logic outputs, and can send readings to a ThingSpeak channel through an ESP8266 Wi-Fi module.
+An Arduino Uno prototype that monitors the environment in a vehicle cabin. It reads a DHT11 (temperature and humidity) and three digital modules: an MQ gas sensor, an IR sensor for nearby objects and an LDR for light/dark. It shows the values on a 16x2 LCD, switches an alert LED and two logic outputs, and can send the readings to ThingSpeak through an ESP8266.
 
-This was a final-year B.Tech project in Electronics and Communication Engineering at Sreenidhi Institute of Science and Technology, Hyderabad. It is a team project. The sketch in this repository is a cleaned-up reconstruction of the code listing from the project report: missing or malformed Wi-Fi and ThingSpeak helper code was rewritten in an ESP8266 AT-command style. The hardware input pins that were not specified in the report are marked for verification. Check the code and wiring against your actual prototype before using it. GitHub Actions compiles the sketch for an Arduino Uno on every push, using the placeholder `secrets.h.example`; a successful compile checks that the code builds, not that the wiring or sensor behavior is correct.
+This was our final-year B.Tech project in Electronics and Communication Engineering at Sreenidhi Institute of Science and Technology, Hyderabad. It was a team project.
+
+The sketch here is a cleaned-up reconstruction of the code listing from our project report. Some of the Wi-Fi and ThingSpeak helper code in the report was missing or broken, so I rewrote it in ESP8266 AT-command style. The report didn't say which pins the gas, IR and LDR modules used, so those pins are marked in the code as "verify". If you build it, check the code and wiring against your own hardware first. GitHub Actions compiles the sketch for an Uno on every push (with the placeholder `secrets.h.example`). That only shows the code compiles, not that the wiring or sensors work.
 
 ![Assembled prototype](docs/images/prototype_overview.jpg)
 
-## Project goals
+## What it does
 
-The project demonstrates how a small microcontroller prototype can combine several sensor signals, apply simple threshold and digital-state checks, show local status, and upload data for remote visualization. It is a learning/prototype project, not an automotive safety system or an air-quality instrument.
+The idea was to combine several cheap sensors on one small microcontroller, do simple threshold and on/off checks, show the status locally and upload the data so you can see it remotely. It's a learning prototype, not an automotive safety system and not an air-quality instrument.
 
-The readings available in the sketch are:
+What the firmware uses from each sensor:
 
-| Module | Signal used by the firmware | Display / action |
-|---|---|---|
-| DHT11 | Temperature in C and relative humidity in percent | Both values appear on the LCD and are compared with fixed demo limits |
-| MQ-2 gas sensor module | Digital output level | A LOW output is treated as `GAS DETECT`; the module is not used to calculate gas concentration |
-| IR sensor module | Digital output level | A LOW output is treated as `IR DETECT` and switches the corresponding logic output |
-| LDR module | Digital output level | A HIGH output is treated as no light and switches the corresponding logic output |
+- **DHT11:** temperature in °C and humidity in %. Both go on the LCD and are compared with fixed demo limits.
+- **MQ-2 gas module:** only the digital output. LOW means `GAS DETECT`. It does not calculate a gas concentration.
+- **IR module:** digital output. LOW means `IR DETECT` and switches an output.
+- **LDR module:** digital output. HIGH means no light and switches an output.
 
-The precise behavior and active polarity of digital modules can vary with the particular breakout board and its comparator settings. Verify each module's output against its documentation rather than assuming every board uses the same logic level.
-
-## System overview
+Which level is "active" depends on the actual breakout board and how its comparator is set, so check each module yourself.
 
 ```text
- DHT11 ───────────────┐
- MQ-2 digital output ─┤
- IR digital output ───┼──> Arduino Uno ──> 16x2 LCD
- LDR digital output ─┤        │          alert LED
-                      │        ├───────── logic outputs
-                      │        │
-                      └────────┘
-                               │ SoftwareSerial AT commands
-                               ▼
-                            ESP8266 ──Wi-Fi/HTTP──> ThingSpeak
+ DHT11 ---------------+
+ MQ-2 digital out ----+
+ IR digital out ------+--> Arduino Uno --> 16x2 LCD, alert LED, logic outputs
+ LDR digital out -----+         |
+                                | SoftwareSerial AT commands
+                                v
+                             ESP8266 --Wi-Fi/HTTP--> ThingSpeak
 ```
 
-The firmware processes one set of readings in a loop:
+Each pass of the loop:
 
-1. Read temperature and humidity from the DHT11, then read the digital gas, IR, and LDR signals.
-2. If the DHT11 returns an invalid value, display a sensor-read error and skip that cycle.
-3. Set the configurable logic outputs for the dark and IR states, and display the latest values and gas/IR flags.
-4. Check the fixed temperature/humidity limits and the digital input states. Each active condition turns on the alert LED and displays its message.
-5. Send the measurement and raw digital levels to ThingSpeak, then wait for the next update interval.
+1. Read temperature and humidity, then the gas, IR and LDR inputs.
+2. If the DHT11 gives an invalid value, show a sensor error and skip this pass.
+3. Set the outputs for dark and IR, and show the values and the gas/IR flags on the LCD.
+4. Check the limits and the digital inputs. Each active condition turns on the alert LED and shows its message.
+5. Send the values and the raw digital levels to ThingSpeak, then wait for the next update.
 
-The LCD shows humidity, temperature, gas status, and IR status. The LDR and output state are shown indirectly through the alert message and the `MOT1` output.
+The LCD shows humidity, temperature, gas and IR status. The LDR state shows up only through the alert message and the `MOT1` output.
 
-## Alerts and cloud fields
+## Alerts
 
-The current thresholds and upload period are defined in [`firmware/vehicle_env_detection/vehicle_env_detection.ino`](firmware/vehicle_env_detection/vehicle_env_detection.ino):
+The limits and the upload time are in [`firmware/vehicle_env_detection/vehicle_env_detection.ino`](firmware/vehicle_env_detection/vehicle_env_detection.ino):
 
-| Condition in the sketch | LCD message | Local behavior |
+| Condition | LCD message | What happens |
 |---|---|---|
-| Humidity above 80% | `HUMIDITY HIGH` | Alert LED for the message interval |
-| Temperature above 40 C | `TEMP HIGH` | Alert LED for the message interval |
-| Gas module digital output LOW | `GAS DETECT` | Alert LED; LCD shows gas flag |
-| IR module digital output LOW | `IR DETECT` | Alert LED; `MOT2` is switched on |
-| LDR module output HIGH | `NO LIGHT` | Alert LED; `MOT1` is switched on |
+| Humidity above 80 % | `HUMIDITY HIGH` | alert LED |
+| Temperature above 40 °C | `TEMP HIGH` | alert LED |
+| Gas output LOW | `GAS DETECT` | alert LED, gas flag on LCD |
+| IR output LOW | `IR DETECT` | alert LED, `MOT2` on |
+| LDR output HIGH | `NO LIGHT` | alert LED, `MOT1` on |
 
-ThingSpeak channel field mapping in the sketch:
+ThingSpeak fields: 1 = humidity, 2 = temperature, 3 = raw gas level, 4 = raw IR level, 5 = raw LDR level.
 
-| ThingSpeak field | Value sent |
-|---|---|
-| Field 1 | Relative humidity |
-| Field 2 | Temperature |
-| Field 3 | Raw gas-module digital output level |
-| Field 4 | Raw IR-module digital output level |
-| Field 5 | Raw LDR-module digital output level |
+The sketch waits 15 s between uploads, which fits a free ThingSpeak account. `MOT1` and `MOT2` are just logic outputs. Don't connect lamps, motors or anything else that draws real current directly to the Arduino pins; that needs drivers, isolation, fuses and a power design rated for a vehicle.
 
-The firmware waits 15 seconds between data uploads, matching the interval used for a free ThingSpeak account in this example. The local `MOT1` and `MOT2` pins are logic outputs only. Do not connect automotive lamps, motors, or other high-current loads directly to Arduino pins; appropriate drivers, isolation, fusing, and a vehicle-rated power design would be required.
+## Photos and example readings
 
-## Prototype photos and example observations
+These are photos of our prototype and example LCD and ThingSpeak screens. The values are examples, not calibration data or tested safety limits.
 
-The repository includes photos of the physical prototype and example LCD and ThingSpeak views. The readings are examples from the project prototype; they are not calibration evidence or validated safety limits.
-
-| LCD during normal operation | Gas module alert |
+| Normal operation | Gas alert |
 |---|---|
 | ![Normal LCD readings](docs/images/prototype_lcd_normal.jpg) | ![Gas alert on the LCD](docs/images/lcd_gas_detected.jpg) |
 
-| Low-light alert | ThingSpeak charts |
+| Low light | ThingSpeak charts |
 |---|---|
 | ![Low-light state on the LCD](docs/images/lcd_no_light.jpg) | ![ThingSpeak charts for the prototype](docs/images/thingspeak_charts.png) |
 
-Example observations recorded in the existing project notes include humidity of 31% and temperature of 32.7 C while the gas input was active, and humidity of 32% and temperature of 32.2 C with no alerts. These are sample observations, not a systematic evaluation.
+From our project notes: 31 % humidity and 32.7 °C while the gas input was active, and 32 % humidity and 32.2 °C with no alerts. These are single observations, not a proper evaluation.
 
-## Hardware and pin mapping
+## Pins
 
-The following pin map is in the sketch. In particular, the GAS, IR, and LDR input pins were not present in the original report listing and are explicitly marked in the firmware as pins to verify against your own wiring.
+The gas, IR and LDR input pins were not in the original report listing, so they are marked "verify" in the sketch.
 
-| Part / signal | Arduino Uno pin | Notes |
+| Part / signal | Uno pin | Notes |
 |---|---|---|
-| 16x2 LCD RS, EN, D4-D7 | 13, 12, 11, 10, 9, 8 | Uses the Arduino `LiquidCrystal` parallel interface |
-| ESP8266 serial RX, TX | 2, 3 | `SoftwareSerial`; cross these with the module's TX and RX respectively |
-| DHT11 data | A0 | Sensor type is configured as DHT11 |
-| Alert LED | 4 | Use a current-limiting resistor |
-| Dark-state logic output (`MOT1`) | 5 | HIGH when the LDR module indicates no light |
-| IR-state logic output (`MOT2`) | 6 | HIGH when the IR module indicates detection |
-| Unused output (`MOT3`) | 7 | Configured as an output but not used in the current sketch |
-| Gas module digital output | A1 | Verify the pin and active polarity for your module |
-| IR module digital output | A2 | Verify the pin and active polarity for your module |
-| LDR module digital output | A3 | Verify the pin and active polarity for your module |
+| LCD RS, EN, D4–D7 | 13, 12, 11, 10, 9, 8 | Arduino `LiquidCrystal`, parallel |
+| ESP8266 RX, TX | 2, 3 | `SoftwareSerial`; cross with the module's TX and RX |
+| DHT11 data | A0 | |
+| Alert LED | 4 | with a resistor |
+| `MOT1` (dark output) | 5 | HIGH when the LDR says no light |
+| `MOT2` (IR output) | 6 | HIGH when the IR module detects something |
+| `MOT3` | 7 | set as output but not used |
+| Gas module out | A1 | verify pin and polarity |
+| IR module out | A2 | verify pin and polarity |
+| LDR module out | A3 | verify pin and polarity |
 
-### Parts in the prototype
+Parts in our prototype:
 
 - Arduino Uno (ATmega328P)
-- DHT11 temperature/humidity module
-- MQ-series gas sensor module with a digital output
-- IR sensor module with a digital output
-- LDR light-sensor module with a digital output
-- 16x2 character LCD connected in parallel
-- ESP8266 Wi-Fi module configured for AT commands
-- Alert LED, appropriate resistor, wiring, and regulated supplies
+- DHT11 module
+- MQ gas sensor module with digital output
+- IR module with digital output
+- LDR module with digital output
+- 16x2 LCD (parallel)
+- ESP8266 with AT firmware
+- alert LED, resistors, wires and regulated supplies
 
-Check the exact voltage and current requirements of every breakout board. The Arduino Uno is a 5 V board, while ESP8266 GPIO is not 5 V tolerant. Use a suitable level shifter or a correctly rated interface on every signal connected to the ESP8266, and provide appropriate power for the ESP8266's current draw. The sketch's sample wiring is not a substitute for checking each board's electrical requirements.
+Check the voltage and current of each board. The Uno is 5 V but the ESP8266 pins are not 5 V tolerant, so use a level shifter on every signal to the ESP8266 and give it a supply that can handle its current peaks.
 
-## Build and configure
+## Build and set up
 
-### Requirements
+You need the Arduino IDE, an Uno, the Adafruit DHT sensor library (plus Adafruit Unified Sensor if your version asks for it), and for uploads an ESP8266 with AT firmware and a ThingSpeak channel. `LiquidCrystal` and `SoftwareSerial` come with the IDE.
 
-- Arduino IDE
-- Arduino Uno and compatible USB cable
-- Adafruit **DHT sensor library** (and its Adafruit Unified Sensor dependency as required by the installed version)
-- ESP8266 AT-command firmware and a ThingSpeak channel if you want network uploads
-- The built-in `LiquidCrystal` and `SoftwareSerial` Arduino libraries
+1. Clone the repo and open `firmware/vehicle_env_detection/vehicle_env_detection.ino`.
+2. Install the DHT library and whatever it depends on.
+3. Copy [`secrets.h.example`](firmware/vehicle_env_detection/secrets.h.example) to `secrets.h` in the same folder and put in your Wi-Fi name, password and ThingSpeak write key.
+4. Never commit `secrets.h` or show the key in screenshots.
+5. Check the three "verify" pins and all outputs, and the ESP8266 serial connection and levels.
+6. Select the Uno and the port, compile and upload.
+7. Open the serial monitor at 9600 baud to see the Wi-Fi messages. The ESP8266 link also runs at 9600.
 
-### Steps
+The sketch tries to join Wi-Fi at start-up. If that fails several times it carries on reading sensors and showing alerts locally, but nothing gets uploaded until Wi-Fi and the credentials are fixed.
 
-1. Clone this repository and open `firmware/vehicle_env_detection/vehicle_env_detection.ino` in the Arduino IDE.
-2. Install the Adafruit DHT sensor library and any dependency requested by the library manager.
-3. Copy [`firmware/vehicle_env_detection/secrets.h.example`](firmware/vehicle_env_detection/secrets.h.example) to `secrets.h` in the same sketch folder. Set your own Wi-Fi SSID, Wi-Fi password, and ThingSpeak write API key in that local file.
-4. Keep the real `secrets.h` out of Git. The repository provides only the example template; never publish Wi-Fi credentials or a live write key in source code or screenshots.
-5. Confirm the three marked sensor input pins and all output wiring. Verify the ESP8266 serial connection and logic levels.
-6. Select the Arduino Uno and correct serial port in the IDE, compile, and upload.
-7. Open the serial monitor at 9600 baud to inspect the Wi-Fi connection messages. The ESP8266 `SoftwareSerial` link also runs at 9600 baud in this sketch.
+## ThingSpeak
 
-The firmware attempts to join Wi-Fi during setup. After several unsuccessful attempts it continues to read sensors and display local conditions, but remote ThingSpeak uploads will not work until connectivity and credentials are corrected.
+Make a channel with at least the five fields above and put its write key in `secrets.h`. The sketch sends a plain HTTP request to `api.thingspeak.com` on port 80 with AT commands. That's fine for a classroom prototype but it isn't secure, so don't send anything sensitive or use a key you need to protect on a network you don't trust.
 
-## ThingSpeak configuration
+Fields 3–5 are digital pin levels, not calibrated gas, distance or light values. The chart labels should say so.
 
-Create a ThingSpeak channel with at least the five fields described above. Put the channel's **write** API key in your local `secrets.h`; do not commit it. The sketch sends a simple HTTP request to `api.thingspeak.com` over port 80 using ESP8266 AT commands. That simple educational transport should not be treated as a production secure channel: avoid sending sensitive data or using a write key that must remain private if the network is untrusted. If you reuse the approach beyond a classroom prototype, replace it with a transport and credential design appropriate for the deployment.
-
-ThingSpeak field 3-5 record the digital pin levels, not calibrated gas, distance, or illumination measurements. Chart labels and dashboard interpretation should make that distinction clear.
-
-## Repository contents
+## Files
 
 ```text
 firmware/vehicle_env_detection/
-  vehicle_env_detection.ino  Arduino application and ESP8266 AT helpers
-  secrets.h.example          Placeholder template; add local credentials to secrets.h
-  secrets.h                  Local-only credentials; do not commit
-
-docs/images/
-  prototype_overview.jpg     Assembled prototype
-  prototype_lcd_normal.jpg   Example normal LCD state
-  lcd_gas_detected.jpg       Example gas-module alert
-  lcd_no_light.jpg           Example low-light state
-  thingspeak_charts.png      Example cloud charts
+  vehicle_env_detection.ino  the sketch with the ESP8266 AT helpers
+  secrets.h.example          template; your own values go in secrets.h
+  secrets.h                  local only, not committed
+docs/images/                 prototype and screen photos
 ```
 
-## Known limitations and safe-use notes
+## Limitations
 
-- This is a prototype and a cleaned-up reconstruction of a report listing, not a reviewed or automotive-qualified design.
-- The gas input is a digital threshold output from a low-cost sensor module. It cannot identify a gas or report a calibrated concentration; do not describe it as a carbon-monoxide or life-safety detector.
-- The IR and LDR behavior depends on the specific module, adjustment, pin, and active level. The sketch leaves those three input pins for you to verify.
-- Temperature and humidity thresholds are hard-coded demonstration values. The sensors are not documented as calibrated and are not suitable as authoritative safety limits.
-- The LED alert routine blocks for 1.5 seconds per displayed alert. When several conditions are active, a full pass takes longer; it is not a real-time automotive controller.
-- `MOT3` is currently unused. The code does not implement a production car-light or motor driver.
-- Wi-Fi upload uses an ESP8266 AT-command interface and simple HTTP on port 80. It has no production credential, transport, or network security design.
-- The source does not establish suitability for a real vehicle, safety-critical application, or unattended alarm.
+- It is a prototype and a reconstruction from a report listing, not a reviewed or automotive-qualified design.
+- The gas input is just the digital threshold output of a cheap module. It can't tell which gas it is or how much, so it is not a CO detector or a life-safety device.
+- How the IR and LDR inputs behave depends on the module, its adjustment, the pin and the active level. Those pins still need checking.
+- The temperature and humidity limits are hard-coded demo values, and the sensors aren't calibrated.
+- The alert routine blocks for 1.5 s per message. With several alerts active, one pass takes a while. It's not a real-time controller.
+- `MOT3` isn't used, and there is no real light or motor driver.
+- The Wi-Fi upload is plain HTTP on port 80 with no real security design.
 
-Use the project for education and controlled bench demonstrations only. Do not rely on it to protect people, detect hazardous gas, control vehicle equipment, or replace certified sensors or alarms.
+Only use it for learning and supervised bench demos. Don't rely on it to protect people, detect dangerous gas or control anything in a real vehicle.
 
-## Team and credits
+## Team
 
-This repository represents a team project originally completed as a final-year B.Tech project in Electronics and Communication Engineering at Sreenidhi Institute of Science and Technology, Hyderabad. The repository contains the reconstructed sketch and supporting prototype images.
+This was a team project for our final-year B.Tech in ECE at Sreenidhi Institute of Science and Technology, Hyderabad. The repo has the reconstructed sketch and photos of the prototype.
 
-**My contribution:** I did most of the work on this project. Teammates can be credited here individually if all contributors agree on the attribution to publish.
+My part: I did most of the work on this project. I can add my teammates by name here if everyone agrees on how to credit it.
 
-## Future work
+## What I would do next
 
-- Verify and document the pin map against the assembled prototype.
-- Record reproducible bench tests, calibration checks, and sensor response limitations.
-- Replace blocking alert delays with non-blocking timing if the application needs responsive periodic sampling.
-- Use a secure, well-documented network transport and safer secret handling for cloud telemetry.
-- Add timestamped local logging and, where useful, a validated database-backed dashboard.
-- Review the electrical design, sensor suitability, and applicable safety requirements before considering any real vehicle installation.
-
+- Check the pin map against the real prototype and document it.
+- Do repeatable bench tests and calibration checks, and write down the sensor limits.
+- Replace the blocking delays with non-blocking timing.
+- Use a secure connection and better secret handling for the cloud upload.
+- Add timestamped local logging and maybe a proper database-backed dashboard.
+- Review the electrical design and the safety requirements before even thinking about a real vehicle.
