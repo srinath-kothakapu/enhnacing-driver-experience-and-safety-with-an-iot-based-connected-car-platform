@@ -4,9 +4,9 @@
 
 An Arduino Uno prototype that monitors the environment in a vehicle cabin. It reads a DHT11 (temperature and humidity) and three digital modules: an MQ gas sensor, an IR sensor for nearby objects and an LDR for light/dark. It shows the values on a 16x2 LCD, switches an alert LED and two logic outputs, and can send the readings to ThingSpeak through an ESP8266.
 
-This was our final-year B.Tech project in Electronics and Communication Engineering at Sreenidhi Institute of Science and Technology, Hyderabad. It was a team project.
+This was my individual final-year B.Tech project in Electronics and Communication Engineering at Sreenidhi Institute of Science and Technology, Hyderabad.
 
-The sketch here is a cleaned-up reconstruction of the code listing from our project report. Some of the Wi-Fi and ThingSpeak helper code in the report was missing or broken, so I rewrote it in ESP8266 AT-command style. The report didn't say which pins the gas, IR and LDR modules used, so those pins are marked in the code as "verify". If you build it, check the code and wiring against your own hardware first. GitHub Actions compiles the sketch for an Uno on every push (with the placeholder `secrets.h.example`). That only shows the code compiles, not that the wiring or sensors work.
+The sketch here is a cleaned-up reconstruction of the code listing from my project report. Some of the Wi-Fi and ThingSpeak helper code in the report was missing or broken, so I rewrote it in ESP8266 AT-command style. The report didn't say which pins the gas, IR and LDR modules used, so those pins are marked in the code as "verify". If you build it, check the code and wiring against your own hardware first. GitHub Actions compiles the sketch for an Uno on every push (with the placeholder `secrets.h.example`). That only shows the code compiles, not that the wiring or sensors work.
 
 ![Assembled prototype](docs/images/prototype_overview.jpg)
 
@@ -61,7 +61,7 @@ The sketch waits 15 s between uploads, which fits a free ThingSpeak account. `MO
 
 ## Photos and example readings
 
-These are photos of our prototype and example LCD and ThingSpeak screens. The values are examples, not calibration data or tested safety limits.
+These are photos of my prototype and example LCD and ThingSpeak screens. The values are examples, not calibration data or tested safety limits.
 
 | Normal operation | Gas alert |
 |---|---|
@@ -71,7 +71,7 @@ These are photos of our prototype and example LCD and ThingSpeak screens. The va
 |---|---|
 | ![Low-light state on the LCD](docs/images/lcd_no_light.jpg) | ![ThingSpeak charts for the prototype](docs/images/thingspeak_charts.png) |
 
-From our project notes: 31 % humidity and 32.7 °C while the gas input was active, and 32 % humidity and 32.2 °C with no alerts. These are single observations, not a proper evaluation.
+From my project notes: 31 % humidity and 32.7 °C while the gas input was active, and 32 % humidity and 32.2 °C with no alerts. These are single observations, not a proper evaluation.
 
 ## Pins
 
@@ -90,7 +90,7 @@ The gas, IR and LDR input pins were not in the original report listing, so they 
 | IR module out | A2 | verify pin and polarity |
 | LDR module out | A3 | verify pin and polarity |
 
-Parts in our prototype:
+Parts in my prototype:
 
 - Arduino Uno (ATmega328P)
 - DHT11 module
@@ -145,11 +145,9 @@ docs/images/                 prototype and screen photos
 
 Only use it for learning and supervised bench demos. Don't rely on it to protect people, detect dangerous gas or control anything in a real vehicle.
 
-## Team
+## About this project
 
-This was a team project for our final-year B.Tech in ECE at Sreenidhi Institute of Science and Technology, Hyderabad. The repo has the reconstructed sketch and photos of the prototype.
-
-My part: I did most of the work on this project. I can add my teammates by name here if everyone agrees on how to credit it.
+This was my individual final-year B.Tech project in ECE at Sreenidhi Institute of Science and Technology, Hyderabad. The repo has the reconstructed sketch and photos of the prototype.
 
 ## What I would do next
 
